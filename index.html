@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Graph Digitizer</title>
+<style>
+:root{--bg:#f5f5f2;--panel:#fff;--ink:#1c1c1a;--mut:#6b6b66;--line:#dcdcd6;--acc:#2a5bd7;--accfg:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151514;--panel:#1f1f1d;--ink:#ecece8;--mut:#9a9a93;--line:#34342f;--acc:#7a9cff;--accfg:#0b0b0a}}
+:root[data-theme="dark"]{--bg:#151514;--panel:#1f1f1d;--ink:#ecece8;--mut:#9a9a93;--line:#34342f;--acc:#7a9cff;--accfg:#0b0b0a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}
+header b{font-size:16px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:12px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.b{padding:6px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;cursor:pointer;font:inherit}
+.b.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.b:disabled{opacity:.5;cursor:default}
+.stage{position:relative;height:min(72vh,720px);background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
+#cv{position:absolute;inset:0}
+.tb{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:2;max-width:calc(100% - 140px)}
+#loupe{position:absolute;right:8px;top:8px;width:110px;height:110px;border:2px solid var(--acc);border-radius:8px;background:#fff;display:none;z-index:2;pointer-events:none}
+.drop{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;color:var(--mut);text-align:center;padding:20px}
+.hint{color:var(--mut);margin:8px 2px;min-height:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.row{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.row label{color:var(--mut)}
+input[type=number],input[type=text],select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit;min-width:0}
+input[type=number]{width:84px}
+.st{color:var(--mut);font-size:12px;min-width:70px}
+textarea{width:100%;height:150px;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px/1.4 ui-monospace,Menlo,monospace;padding:6px}
+input[type=range]{flex:1;min-width:80px}
+.drop[hidden]{display:none}
+</style></head><body>
+<header><b>Graph Digitizer</b>
+<label class="b">Open image<input type="file" id="file" accept="image/*" hidden></label>
+<span style="color:var(--mut)">Calibrate → extract → export. Everything runs in your browser.</span></header>
+<main>
+<div>
+<div class="stage" id="stage">
+<div class="tb">
+<button class="b on" data-t="pt">＋ Points</button><button class="b" data-t="color">Pick colour</button><button class="b" data-t="area">Area</button><button class="b" data-t="pan">Pan</button>
+<button class="b" id="zi">＋</button><button class="b" id="zo">−</button><button class="b" id="fit">Fit</button></div>
+<canvas id="cv"></canvas><canvas id="loupe" width="110" height="110"></canvas>
+<div class="drop" id="drop">Open or drop a graph image here<br>(PNG / JPG / screenshot)</div></div>
+<div class="hint" id="hint"></div>
+</div>
+<aside>
+<div class="card"><h3>1 · Calibrate axes</h3>
+<div style="color:var(--mut);font-size:12px">Click “Set”, then click a point whose value you know (e.g. a tick on the axis). Type its value.</div>
+<div class="row"><button class="b" data-t="x1">Set X1</button><input type="number" id="x1v" value="0" step="any"><span class="st" id="sx1">—</span></div>
+<div class="row"><button class="b" data-t="x2">Set X2</button><input type="number" id="x2v" value="100" step="any"><span class="st" id="sx2">—</span></div>
+<div class="row"><button class="b" data-t="y1">Set Y1</button><input type="number" id="y1v" value="0" step="any"><span class="st" id="sy1">—</span></div>
+<div class="row"><button class="b" data-t="y2">Set Y2</button><input type="number" id="y2v" value="100" step="any"><span class="st" id="sy2">—</span></div>
+<div class="row"><label><input type="checkbox" id="xlog"> X log</label><label><input type="checkbox" id="ylog"> Y log</label></div></div>
+<div class="card"><h3>2 · Series &amp; extraction</h3>
+<div class="row"><select id="ser"></select><button class="b" id="newS">+ New</button><button class="b" id="clr">Clear</button></div>
+<div class="row"><input type="text" id="sname" placeholder="series name" style="flex:1"><span class="st" id="npts"></span></div>
+<div class="row"><button class="b" id="undo">Undo</button><span style="color:var(--mut);font-size:12px">or right-click a point to delete it</span></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
+<div class="row"><label>Auto</label><select id="mode"><option value="line">Line / curve</option><option value="scatter">Scatter markers</option><option value="barv">Bars (vertical)</option><option value="barh">Bars (horizontal)</option></select></div>
+<div class="row"><label>Colour</label><span id="sw" style="width:22px;height:22px;border:1px solid var(--line);border-radius:5px;background:transparent"></span><span class="st" id="cnt">pick one</span></div>
+<div class="row"><label>Tolerance</label><input type="range" id="tol" min="5" max="160" value="45"><label><input type="checkbox" id="prev" checked> preview</label></div>
+<div class="row"><label>Line points</label><input type="number" id="np" value="100" min="0"><button class="b" id="run">Run auto-extract</button></div>
+<div style="color:var(--mut);font-size:12px">Running replaces the current series' points. Draw an Area first to skip legends, axes and text.</div></div>
+<div class="card"><h3>3 · Data</h3><textarea id="out" readonly></textarea>
+<div class="row"><button class="b" id="copy">Copy CSV</button><button class="b" id="dl">Download CSV</button><span class="st" id="note"></span></div></div>
+</aside></main>
+<script>
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d'),lp=$('#loupe'),lc=lp.getContext('2d');
+const PAL=['#e5484d','#2a7de1','#2da44e','#e08a00','#8e4ec6','#0aa5b5'];
+const HINT={pt:'Click to add a point · right-click removes the nearest point · wheel zooms · hold Space to pan',pan:'Drag to pan · wheel to zoom',x1:'Click the first X reference point (e.g. an X-axis tick)',x2:'Click the second X reference point',y1:'Click the first Y reference point',y2:'Click the second Y reference point',color:'Click on the line / markers / bars of the series you want',area:'Drag a rectangle around the plot area to limit auto-extraction'};
+let img,off,od,W=0,H=0,bin=null,mask=null,target=null,roi=null,cal={},tool='pt',cur=0,mouse=null,gest=null,space=false,view={s:1,x:0,y:0};
+const series=[{name:'series_1',pts:[]}];
+const col=i=>PAL[i%PAL.length];
+
+function load(f){if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{img=im;W=im.naturalWidth;H=im.naturalHeight;off=document.createElement('canvas');off.width=W;off.height=H;const c=off.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,H);c.drawImage(im,0,0);od=c.getImageData(0,0,W,H);cal={};roi=null;target=null;bin=null;mask=null;series.forEach(s=>s.pts=[]);$('#drop').hidden=true;$('#drop').style.display='none';$('#sw').style.background='transparent';$('#cnt').textContent='pick one';size();fit();upd()};im.src=r.result};r.readAsDataURL(f)}
+$('#file').onchange=e=>load(e.target.files[0]);
+$('#stage').ondragover=e=>e.preventDefault();$('#stage').ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])};
+
+function size(){const r=$('#stage').getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;cv.style.width=r.width+'px';cv.style.height=r.height+'px';draw()}
+addEventListener('resize',()=>{size()});
+function fit(){if(!img)return;const r=cv.getBoundingClientRect();view.s=Math.min(r.width/W,r.height/H)*.96;view.x=(r.width-W*view.s)/2;view.y=(r.height-H*view.s)/2;draw()}
+const toImg=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left-view.x)/view.s,(e.clientY-r.top-view.y)/view.s]};
+const toScr=(x,y)=>[x*view.s+view.x,y*view.s+view.y];
+function zoom(f,mx,my){const r=cv.getBoundingClientRect();mx=mx??r.width/2;my=my??r.height/2;const ns=Math.min(60,Math.max(.05,view.s*f));view.x=mx-(mx-view.x)*ns/view.s;view.y=my-(my-view.y)*ns/view.s;view.s=ns;draw()}
+$('#zi').onclick=()=>zoom(1.4);$('#zo').onclick=()=>zoom(1/1.4);$('#fit').onclick=fit;
+
+function setTool(t){tool=t;document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#hint').textContent=HINT[t];cv.style.cursor=t==='pan'?'grab':'crosshair'}
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
+setTool('pt');
+
+function axis(k){const a=cal[k+'1'],b=cal[k+'2'];if(!a||!b)return null;const p1=a[k],p2=b[k],v1=parseFloat($('#'+k+'1v').value),v2=parseFloat($('#'+k+'2v').value),log=$('#'+k+'log').checked;
+if(!isFinite(v1)||!isFinite(v2)||p1===p2||v1===v2||(log&&(v1<=0||v2<=0)))return null;
+const A=log?Math.log10(v1):v1,B=log?Math.log10(v2):v2,sc=(B-A)/(p2-p1),o=A-sc*p1;
+return{log,toData:p=>{const v=sc*p+o;return log?Math.pow(10,v):v},toPix:v=>((log?Math.log10(v):v)-o)/sc}}
+
+function box(){if(!roi)return[0,0,W,H];return[Math.max(0,Math.floor(roi[0])),Math.max(0,Math.floor(roi[1])),Math.min(W,Math.ceil(roi[2])),Math.min(H,Math.ceil(roi[3]))]}
+function calcMask(){bin=null;mask=null;if(!target||!od)return;const[x0,y0,x1,y1]=box(),t=+$('#tol').value,t2=t*t,d=od.data;bin=new Uint8Array(W*H);const m=document.createElement('canvas');m.width=W;m.height=H;const mc=m.getContext('2d'),id=mc.createImageData(W,H);let n=0;
+for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*W+x,k=i*4,a=d[k]-target[0],b=d[k+1]-target[1],c=d[k+2]-target[2];if(a*a+b*b+c*c<=t2){bin[i]=1;n++;id.data[k]=255;id.data[k+1]=0;id.data[k+2]=170;id.data[k+3]=190}}
+mc.putImageData(id,0,0);mask=m;$('#cnt').textContent=n+' px matched';draw()}
+$('#tol').oninput=calcMask;
+
+function lineEx(x0,y0,x1,y1,n){const xs=[],ys=[];let prev=null;
+for(let x=x0;x<x1;x++){const runs=[];let st=-1;for(let y=y0;y<=y1;y++){const on=y<y1&&bin[y*W+x];if(on&&st<0)st=y;if(!on&&st>=0){runs.push([st,y-1]);st=-1}}
+if(!runs.length)continue;const mid=r=>(r[0]+r[1])/2+.5;let r;
+if(runs.length===1)r=runs[0];else if(prev===null)r=runs.reduce((a,b)=>b[1]-b[0]>a[1]-a[0]?b:a);else r=runs.reduce((a,b)=>Math.abs(mid(b)-prev)<Math.abs(mid(a)-prev)?b:a);
+prev=mid(r);xs.push(x+.5);ys.push(prev)}
+if(!xs.length)return[];if(n<=0)return xs.map((x,i)=>({x,y:ys[i]}));
+const out=[];let j=0;for(let k=0;k<n;k++){const gx=xs[0]+(xs[xs.length-1]-xs[0])*(n===1?0:k/(n-1));while(j<xs.length-2&&xs[j+1]<gx)j++;
+const xa=xs[j],xb=xs[Math.min(j+1,xs.length-1)],t=xb===xa?0:(gx-xa)/(xb-xa);if(Math.min(Math.abs(gx-xa),Math.abs(gx-xb))>15)continue;out.push({x:gx,y:ys[j]+(ys[Math.min(j+1,xs.length-1)]-ys[j])*Math.min(1,Math.max(0,t))})}
+return out}
+function blobs(x0,y0,x1,y1){const lab=new Int32Array(W*H),out=[];let n=0;
+for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*W+x;if(!bin[i]||lab[i])continue;n++;const st=[i];lab[i]=n;let a=0,sx=0,sy=0,mnx=x,mxx=x,mny=y,mxy=y;
+while(st.length){const j=st.pop(),jx=j%W,jy=(j-jx)/W;a++;sx+=jx;sy+=jy;if(jx<mnx)mnx=jx;if(jx>mxx)mxx=jx;if(jy<mny)mny=jy;if(jy>mxy)mxy=jy;
+for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=jx+dx,ny=jy+dy;if(nx<x0||nx>=x1||ny<y0||ny>=y1)continue;const k=ny*W+nx;if(bin[k]&&!lab[k]){lab[k]=n;st.push(k)}}}
+out.push({a,cx:sx/a+.5,cy:sy/a+.5,x0:mnx,x1:mxx+1,y0:mny,y1:mxy+1})}
+return out}
+function run(){if(!bin){$('#cnt').textContent='pick a colour first';return}const m=$('#mode').value,[x0,y0,x1,y1]=box(),s=series[cur];let pts=[];
+if(m==='line')pts=lineEx(x0,y0,x1,y1,+$('#np').value);
+else if(m==='scatter'){const mx=.02*(x1-x0)*(y1-y0);pts=blobs(x0,y0,x1,y1).filter(b=>b.a>=6&&b.a<=mx).map(b=>({x:b.cx,y:b.cy})).sort((a,b)=>a.x-b.x)}
+else{const bs=blobs(x0,y0,x1,y1).filter(b=>b.a>=12&&b.x1-b.x0>=2&&b.y1-b.y0>=2&&b.a/((b.x1-b.x0)*(b.y1-b.y0))>=.8);
+if(m==='barv'){const ay=axis('y'),zp=ay&&!ay.log?ay.toPix(0):null;bs.sort((a,b)=>a.x0-b.x0).forEach(b=>{let t=b.y0,d=b.y1;if(zp!==null&&Math.abs(d-zp)>Math.abs(t-zp))[t,d]=[d,t];pts.push({x:(b.x0+b.x1)/2,y:t,by:d})})}
+else{const ax=axis('x'),zp=ax&&!ax.log?ax.toPix(0):null;bs.sort((a,b)=>a.y0-b.y0).forEach(b=>{let e=b.x1,d=b.x0;if(zp!==null&&Math.abs(d-zp)>Math.abs(e-zp))[e,d]=[d,e];pts.push({x:e,y:(b.y0+b.y1)/2,bx:d})})}}
+s.pts=pts;$('#cnt').textContent=pts.length+' points';upd()}
+$('#run').onclick=run;
+
+function click(p){const[x,y]=p;
+if(['x1','x2','y1','y2'].includes(tool)){cal[tool]={x,y};setTool('pt')}
+else if(tool==='color'){const px=Math.floor(x),py=Math.floor(y);if(px<0||py<0||px>=W||py>=H)return;const i=(py*W+px)*4;target=[od.data[i],od.data[i+1],od.data[i+2]];$('#sw').style.background=`rgb(${target})`;calcMask();setTool('pt')}
+else if(tool==='pt')series[cur].pts.push({x,y});
+upd()}
+function removeNear(p){const s=series[cur];let bi=-1,bd=(12/view.s)**2;s.pts.forEach((q,i)=>{const d=(q.x-p[0])**2+(q.y-p[1])**2;if(d<bd){bd=d;bi=i}});if(bi>=0){s.pts.splice(bi,1);upd()}}
+cv.addEventListener('pointerdown',e=>{if(!img)return;cv.setPointerCapture(e.pointerId);gest={pan:tool==='pan'||space||e.button===1,area:tool==='area',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y,moved:false,start:toImg(e),btn:e.button}});
+cv.addEventListener('pointermove',e=>{mouse=[e.clientX,e.clientY];if(gest){const dx=e.clientX-gest.sx,dy=e.clientY-gest.sy;if(Math.hypot(dx,dy)>3)gest.moved=true;
+if(gest.pan&&gest.moved){view.x=gest.vx+dx;view.y=gest.vy+dy}else if(gest.area&&gest.moved){const q=toImg(e),a=gest.start;roi=[Math.min(a[0],q[0]),Math.min(a[1],q[1]),Math.max(a[0],q[0]),Math.max(a[1],q[1])]}}draw();loupe()});
+cv.addEventListener('pointerup',e=>{if(!gest)return;const g=gest;gest=null;if(g.area&&!g.pan&&g.moved){calcMask();upd();return}if(g.moved||g.pan||g.btn!==0)return;click(toImg(e))});
+cv.addEventListener('pointerleave',()=>{mouse=null;loupe()});
+cv.addEventListener('contextmenu',e=>{e.preventDefault();if(img)removeNear(toImg(e))});
+cv.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();const r=cv.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){space=true;e.preventDefault()}if((e.ctrlKey||e.metaKey)&&e.key==='z'){series[cur].pts.pop();upd()}});
+addEventListener('keyup',e=>{if(e.code==='Space')space=false});
+$('#undo').onclick=()=>{series[cur].pts.pop();upd()};
+$('#clr').onclick=()=>{series[cur].pts=[];upd()};
+$('#newS').onclick=()=>{series.push({name:'series_'+(series.length+1),pts:[]});cur=series.length-1;upd()};
+$('#ser').onchange=e=>{cur=+e.target.value;upd()};
+$('#sname').oninput=e=>{series[cur].name=e.target.value||('series_'+(cur+1));const o=$('#ser').options[cur];if(o)o.textContent=series[cur].name;$('#out').value=csv().text};
+['x1v','x2v','y1v','y2v','xlog','ylog'].forEach(id=>$('#'+id).addEventListener('input',upd));
+
+function loupe(){if(!img||!mouse||tool==='pan'||space){lp.style.display='none';return}const q=toImg({clientX:mouse[0],clientY:mouse[1]}),n=110/6;lp.style.display='block';lc.imageSmoothingEnabled=false;lc.fillStyle='#fff';lc.fillRect(0,0,110,110);lc.drawImage(off,q[0]-n/2,q[1]-n/2,n,n,0,0,110,110);lc.strokeStyle='#f0f';lc.lineWidth=1;lc.beginPath();lc.moveTo(55,0);lc.lineTo(55,110);lc.moveTo(0,55);lc.lineTo(110,55);lc.stroke()}
+function cross(p,c,l){ctx.strokeStyle=c;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p[0]-9,p[1]);ctx.lineTo(p[0]+9,p[1]);ctx.moveTo(p[0],p[1]-9);ctx.lineTo(p[0],p[1]+9);ctx.stroke();if(l){ctx.fillStyle=c;ctx.font='bold 12px system-ui';ctx.fillText(l,p[0]+8,p[1]-8)}}
+function draw(){const d=devicePixelRatio||1;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,cv.width,cv.height);if(!img)return;
+ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.s,view.s);ctx.imageSmoothingEnabled=view.s<1;ctx.drawImage(off,0,0);if(mask&&$('#prev').checked)ctx.drawImage(mask,0,0);ctx.restore();
+if(roi){const a=toScr(roi[0],roi[1]),b=toScr(roi[2],roi[3]);ctx.strokeStyle='#1fa35b';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);ctx.setLineDash([])}
+for(const k in cal)cross(toScr(cal[k].x,cal[k].y),'#ff2d95',k.toUpperCase());
+series.forEach((s,i)=>s.pts.forEach(q=>{const p=toScr(q.x,q.y);if(q.by!=null||q.bx!=null){const b=q.by!=null?toScr(q.x,q.by):toScr(q.bx,q.y);ctx.strokeStyle=col(i);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
+ctx.beginPath();ctx.arc(p[0],p[1],i===cur?4:3,0,7);ctx.fillStyle=col(i);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.2;ctx.stroke()}))}
+
+const fmt=v=>typeof v==='number'?String(+v.toPrecision(7)):v;
+function csv(){const ax=axis('x'),ay=axis('y'),ok=!!(ax&&ay),r=[['series',ok?'x':'x_px',ok?'y':'y_px','base']];
+series.forEach(s=>s.pts.forEach(p=>{let b='';if(p.by!=null)b=ok?ay.toData(p.by):p.by;else if(p.bx!=null)b=ok?ax.toData(p.bx):p.bx;r.push([s.name.replace(/,/g,' '),ok?ax.toData(p.x):p.x,ok?ay.toData(p.y):p.y,b])}));
+return{ok,text:r.map(a=>a.map(fmt).join(',')).join('\n')}}
+function upd(){['x1','x2','y1','y2'].forEach(k=>$('#s'+k).textContent=cal[k]?'✓ '+Math.round(cal[k].x)+', '+Math.round(cal[k].y):'—');
+const c=csv();$('#out').value=c.text;$('#note').textContent=c.ok?'':'Set all 4 reference points to get data values (showing pixels).';
+const sel=$('#ser');sel.innerHTML=series.map((s,i)=>`<option value="${i}">${s.name.replace(/[<&]/g,'')}</option>`).join('');sel.value=cur;$('#sname').value=series[cur].name;$('#npts').textContent=series[cur].pts.length+' pts';draw()}
+$('#copy').onclick=async()=>{const t=$('#out').value;try{await navigator.clipboard.writeText(t);$('#note').textContent='Copied.'}catch(e){$('#out').select();try{document.execCommand('copy');$('#note').textContent='Copied.'}catch(_){$('#note').textContent='Select the text and copy manually.'}}};
+$('#dl').onclick=()=>{const t=$('#out').value;
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='digitized_points.csv';document.body.appendChild(a);a.click();a.remove()};
+size();upd();
+</script></body></html>
